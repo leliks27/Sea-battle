@@ -7,8 +7,10 @@ public class Coordinate {
     private final int y;
 
     public Coordinate(int x, int y) {
-        if (x < 0 || x > 9 || y < 0 || y > 9) {
-            throw new IllegalArgumentException("Координаты должны быть от 0 до 9");
+        if (x < 0 || x >= Board.SIZE || y < 0 || y >= Board.SIZE) {
+            throw new IllegalArgumentException(
+                    "Координаты должны быть от 0 до " + (Board.SIZE - 1) + ", получено: (" + x + ", " + y + ")"
+            );
         }
         this.x = x;
         this.y = y;
@@ -25,13 +27,17 @@ public class Coordinate {
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (!(o instanceof Coordinate)) return false;
-        Coordinate that = (Coordinate) o;
+        if (!(o instanceof Coordinate that)) return false;
         return x == that.x && y == that.y;
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(x, y);
+    }
+
+    @Override
+    public String toString() {
+        return "(" + x + ", " + y + ")";
     }
 }

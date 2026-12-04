@@ -1,14 +1,20 @@
 package ru.battle.model;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public abstract class Ship {
     private final int size;
     private final List<Coordinate> coordinates = new ArrayList<>();
-    private int hits = 0;
+    private final Set<Coordinate> hits = new HashSet<>();
 
-    public Ship(int size) {
+    protected Ship(int size) {
+        if (size <= 0) {
+            throw new IllegalArgumentException("Размер корабля должен быть положительным");
+        }
         this.size = size;
     }
 
@@ -16,22 +22,29 @@ public abstract class Ship {
         return size;
     }
 
+    public boolean isPlaced() {
+        return !coordinates.isEmpty();
+    }
+
+    void assignCoordinates(List<Coordinate> coords) {
+        if (isPlaced()) {
+            throw new IllegalStateException("Корабль уже размещён на поле");
+        }
+        this.coordinates.addAll(coords);
+    }
+
     public List<Coordinate> getCoordinates() {
-        return coordinates;
+        return Collections.unmodifiableList(coordinates);
     }
 
-    public void addCoordinate(Coordinate coord) {
-        coordinates.add(coord);
-    }
-
-    public void takeHit() {
-        hits++;
+    public boolean registerHit(Coordinate coord) {
+        if (!coordinates.contains(coord)) {
+            return false;
+        }
+        return hits.add(coord);
     }
 
     public boolean isSunk() {
-        return hits >= size;
+        return isPlaced() && hits.size() == size;
     }
-
-    // Полиморфный метод: каждый корабль сам возвращает своё описание
-    public abstract String getShipType();
 }

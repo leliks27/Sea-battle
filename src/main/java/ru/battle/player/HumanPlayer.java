@@ -1,14 +1,18 @@
 package ru.battle.player;
 
 import ru.battle.model.Coordinate;
-import java.util.Scanner;
+
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 public class HumanPlayer implements Player {
     private final String name;
-    private final Scanner scanner = new Scanner(System.in);
+    private final Supplier<Optional<Coordinate>> moveSupplier;
 
-    public HumanPlayer(String name) {
-        this.name = name;
+    public HumanPlayer(String name, Supplier<Optional<Coordinate>> moveSupplier) {
+        this.name = Objects.requireNonNull(name, "Имя игрока не может быть null");
+        this.moveSupplier = Objects.requireNonNull(moveSupplier, "Источник ходов не может быть null");
     }
 
     @Override
@@ -17,17 +21,7 @@ public class HumanPlayer implements Player {
     }
 
     @Override
-    public Coordinate makeMove() {
-        while (true) {
-            try {
-                System.out.print(name + ", введите координаты выстрела (X и Y от 0 до 9 через пробел): ");
-                int x = scanner.nextInt();
-                int y = scanner.nextInt();
-                return new Coordinate(x, y);
-            } catch (Exception e) {
-                System.out.println("Ошибка ввода! Введите два числа от 0 до 9.");
-                scanner.nextLine(); // сброс некорректного ввода
-            }
-        }
+    public Optional<Coordinate> makeMove() {
+        return moveSupplier.get();
     }
 }

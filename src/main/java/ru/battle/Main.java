@@ -1,50 +1,32 @@
 package ru.battle;
 
-import ru.battle.model.*;
+import ru.battle.cli.ConsoleUI;
+import ru.battle.model.Battleship;
+import ru.battle.model.Board;
+import ru.battle.model.Coordinate;
+import ru.battle.model.PatrolBoat;
 import ru.battle.player.BotPlayer;
+import ru.battle.player.HumanPlayer;
 import ru.battle.player.Player;
-
-import java.util.List;
 
 public class Main {
     public static void main(String[] args) {
-        System.out.println("    МОРСКОЙ БОЙ: ДЕМО РЕЖИМ");
+        ConsoleUI ui = new ConsoleUI(System.in, System.out);
 
-        // 1. Создаем поле и расставляем корабли
-        Board board = new Board();
-        Ship boat = new PatrolBoat();
-        Ship battleship = new Battleship();
+        Board humanBoard = new Board();
+        humanBoard.placeShip(new Battleship(), new Coordinate(0, 0), true);
+        humanBoard.placeShip(new PatrolBoat(), new Coordinate(5, 5), true);
+        humanBoard.placeShip(new PatrolBoat(), new Coordinate(8, 2), true);
 
-        // Ставим катер на (2, 2)
-        board.placeShip(boat, List.of(new Coordinate(2, 2)));
-        System.out.println("Размещен: " + boat.getShipType() + " в клетке (2, 2)");
+        Board botBoard = new Board();
+        botBoard.placeShip(new Battleship(), new Coordinate(1, 2), false);
+        botBoard.placeShip(new PatrolBoat(), new Coordinate(6, 0), true);
+        botBoard.placeShip(new PatrolBoat(), new Coordinate(9, 9), true);
 
-        // 2. Создаем игрока (полиморфизм: тип ссылки Player, объект BotPlayer)
-        Player bot = new BotPlayer("Терминатор");
-        System.out.println("В игру вступил противник: " + bot.getName());
+        Player human = new HumanPlayer("Игрок", ui::readMove);
+        Player bot = new BotPlayer("Бот");
 
-        // 3. Делаем несколько пробных выстрелов
-        System.out.println("\n--- Начинаем симуляцию стрельбы ---");
-
-        // Прямой выстрел в катер
-        Coordinate target = new Coordinate(2, 2);
-        System.out.println("Выстрел по точке (2, 2)...");
-        ShotResult result1 = board.shoot(target);
-        System.out.println("Результат: " + result1); // Должно вывести KILLED
-
-        // Выстрел в пустую клетку
-        Coordinate missTarget = new Coordinate(0, 0);
-        System.out.println("\nВыстрел по точке (0, 0)...");
-        ShotResult result2 = board.shoot(missTarget);
-        System.out.println("Результат: " + result2); // Должно вывести MISS
-
-        // Бот делает случайный выстрел
-        Coordinate botMove = bot.makeMove();
-        System.out.println("\nБот выбрал случайную цель: (" + botMove.getX() + ", " + botMove.getY() + ")");
-        ShotResult botResult = board.shoot(botMove);
-        System.out.println("Результат выстрела бота: " + botResult);
-
-        // Проверяем, победа или нет
-        System.out.println("\nФлот уничтожен? " + (board.isAllSunk() ? "Да" : "Нет")); //чтобы не было тру фолс на англ решил через тернарный оператор русофицировать
+        Game game = new Game(human, bot, humanBoard, botBoard, ui);
+        game.start();
     }
 }
