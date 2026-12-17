@@ -5,10 +5,12 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 public class Board {
@@ -18,12 +20,13 @@ public class Board {
     private final List<Ship> ships = new ArrayList<>();
     private final Map<Coordinate, Ship> occupiedCells = new HashMap<>();
     private final Set<Coordinate> shots = new HashSet<>();
+    private int remainingShips = 0;
 
     public void placeShip(Ship ship, List<Coordinate> coords) {
         if (ship == null || coords == null) {
             throw new IllegalArgumentException("Корабль и список координат не могут быть null");
         }
-        if (ships.contains(ship) || ship.isPlaced()) {
+        if (ship.isPlaced()) {
             throw new IllegalArgumentException("Этот корабль уже размещён на поле");
         }
         if (coords.size() != ship.getSize()) {
@@ -44,11 +47,12 @@ public class Board {
 
         ship.assignCoordinates(coords);
         ships.add(ship);
+        remainingShips++;
         for (Coordinate c : coords) {
             occupiedCells.put(c, ship);
         }
         log.info("Размещён корабль {} (размер {}) на клетках {}",
-                ship.getClass().getSimpleName(), ship.getSize(), coords);
+                ship.getType(), ship.getSize(), coords);
     }
 
     public void placeShip(Ship ship, Coordinate start, boolean horizontal) {
@@ -57,11 +61,24 @@ public class Board {
         }
         List<Coordinate> coords = new ArrayList<>();
         for (int i = 0; i < ship.getSize(); i++) {
-            int x = horizontal ? start.getX() + i : start.getX();
-            int y = horizontal ? start.getY() : start.getY() + i;
+            int x = horizontal ? start.x() + i : start.x();
+            int y = horizontal ? start.y() : start.y() + i;
             coords.add(new Coordinate(x, y));
         }
         placeShip(ship, coords);
+    }
+
+    public CellState getCellState(Coordinate coord, boolean hideShips) {
+        if (coord == null) {
+            throw new IllegalArgumentException("Координата не может быть null");
+        }
+        if (shots.contains(coord)) {
+            return occupiedCells.containsKey(coord) ? CellState.HIT : CellState.MISS;
+        }
+        if (!hideShips && occupiedCells.containsKey(coord)) {
+            return CellState.SHIP;
+        }
+        return CellState.EMPTY;
     }
 
     private void validateStraightLine(List<Coordinate> coords) {
@@ -69,10 +86,10 @@ public class Board {
         int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
 
         for (Coordinate c : coords) {
-            minX = Math.min(minX, c.getX());
-            maxX = Math.max(maxX, c.getX());
-            minY = Math.min(minY, c.getY());
-            maxY = Math.max(maxY, c.getY());
+            minX = Math.min(minX, c.x());
+            maxX = Math.max(maxX, c.x());
+            minY = Math.min(minY, c.y());
+            maxY = Math.max(maxY, c.y());
         }
 
         boolean horizontalLine = (minY == maxY) && (maxX - minX == coords.size() - 1);
@@ -87,8 +104,8 @@ public class Board {
         for (Coordinate c : coords) {
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dy = -1; dy <= 1; dy++) {
-                    int nx = c.getX() + dx;
-                    int ny = c.getY() + dy;
+                    int nx = c.x() + dx;
+                    int ny = c.y() + dy;
                     if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE) {
                         Coordinate neighbor = new Coordinate(nx, ny);
                         if (occupiedCells.containsKey(neighbor)) {
@@ -116,12 +133,52 @@ public class Board {
             return ShotResult.MISS;
         }
 
-        ship.registerHit(target);
-        return ship.isSunk() ? ShotResult.KILLED : ShotResult.HIT;
+        if (ship.registerHit(target) && ship.isSunk()) {
+            remainingShips--;
+            markHaloAsMissed(ship);
+            return ShotResult.KILLED;
+        }
+        return ShotResult.HIT;
+    }
+
+    private void markHaloAsMissed(Ship ship) {
+        for (Coordinate c : ship.getCoordinates()) {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    int nx = c.x() + dx;
+                    int ny = c.y() + dy;
+                    if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE) {
+                        Coordinate neighbor = new Coordinate(nx, ny);
+                        if (!occupiedCells.containsKey(neighbor)) {
+                            shots.add(neighbor);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    public Optional<ShipType> getShipTypeAt(Coordinate coord) {
+        Ship ship = occupiedCells.get(coord);
+        return ship == null ? Optional.empty() : Optional.of(ship.getType());
     }
 
     public boolean isAllSunk() {
-        return !ships.isEmpty() && ships.stream().allMatch(Ship::isSunk);
+        return !ships.isEmpty() && remainingShips == 0;
+    }
+
+    public int getRemainingShips() {
+        return remainingShips;
+    }
+
+    public Map<ShipType, Integer> getRemainingShipsByType() {
+        Map<ShipType, Integer> counts = new EnumMap<>(ShipType.class);
+        for (Ship ship : ships) {
+            if (!ship.isSunk()) {
+                counts.merge(ship.getType(), 1, Integer::sum);
+            }
+        }
+        return counts;
     }
 
     public List<Ship> getShips() {

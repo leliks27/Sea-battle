@@ -4,22 +4,24 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
-public abstract class Ship {
-    private final int size;
+public final class Ship {
+    private final ShipType type;
     private final List<Coordinate> coordinates = new ArrayList<>();
     private final Set<Coordinate> hits = new HashSet<>();
 
-    protected Ship(int size) {
-        if (size <= 0) {
-            throw new IllegalArgumentException("Размер корабля должен быть положительным");
-        }
-        this.size = size;
+    public Ship(ShipType type) {
+        this.type = Objects.requireNonNull(type, "Тип корабля не может быть null");
+    }
+
+    public ShipType getType() {
+        return type;
     }
 
     public int getSize() {
-        return size;
+        return type.getSize();
     }
 
     public boolean isPlaced() {
@@ -45,6 +47,6 @@ public abstract class Ship {
     }
 
     public boolean isSunk() {
-        return isPlaced() && hits.size() == size;
+        return isPlaced() && hits.size() == type.getSize();
     }
 }

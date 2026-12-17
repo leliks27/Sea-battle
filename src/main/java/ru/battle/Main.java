@@ -1,32 +1,56 @@
 package ru.battle;
 
 import ru.battle.cli.ConsoleUI;
-import ru.battle.model.Battleship;
+import ru.battle.cli.ManualFleetPlacer;
 import ru.battle.model.Board;
-import ru.battle.model.Coordinate;
-import ru.battle.model.PatrolBoat;
+import ru.battle.model.IFleetPlacer;
+import ru.battle.model.RandomFleetPlacer;
+import ru.battle.model.ShipType;
+import ru.battle.player.BotDifficulty;
 import ru.battle.player.BotPlayer;
 import ru.battle.player.HumanPlayer;
 import ru.battle.player.Player;
 
+import java.util.List;
+import java.util.Optional;
+
 public class Main {
     public static void main(String[] args) {
         ConsoleUI ui = new ConsoleUI(System.in, System.out);
+        List<ShipType> fleet = ShipType.classicFleet();
 
-        Board humanBoard = new Board();
-        humanBoard.placeShip(new Battleship(), new Coordinate(0, 0), true);
-        humanBoard.placeShip(new PatrolBoat(), new Coordinate(5, 5), true);
-        humanBoard.placeShip(new PatrolBoat(), new Coordinate(8, 2), true);
+        int humanWins = 0;
+        int botWins = 0;
 
-        Board botBoard = new Board();
-        botBoard.placeShip(new Battleship(), new Coordinate(1, 2), false);
-        botBoard.placeShip(new PatrolBoat(), new Coordinate(6, 0), true);
-        botBoard.placeShip(new PatrolBoat(), new Coordinate(9, 9), true);
+        do {
+            BotDifficulty difficulty = ui.readBotDifficulty();
+            boolean manualPlacement = ui.readUseManualPlacement();
 
-        Player human = new HumanPlayer("Игрок", ui::readMove);
-        Player bot = new BotPlayer("Бот");
+            IFleetPlacer humanPlacer = manualPlacement
+                    ? new ManualFleetPlacer(fleet, ui)
+                    : new RandomFleetPlacer(fleet);
+            IFleetPlacer botPlacer = new RandomFleetPlacer(fleet);
 
-        Game game = new Game(human, bot, humanBoard, botBoard, ui);
-        game.start();
+            Board humanBoard = new Board();
+            humanPlacer.placeFleet(humanBoard);
+
+            Board botBoard = new Board();
+            botPlacer.placeFleet(botBoard);
+
+            Player human = new HumanPlayer("Игрок", ui::readMove);
+            Player bot = new BotPlayer("Бот", difficulty);
+
+            Game game = new Game(human, bot, humanBoard, botBoard, ui);
+            Optional<Player> winner = game.start();
+            if (winner.isEmpty()) {
+                break;
+            }
+            if (winner.get() == human) {
+                humanWins++;
+            } else {
+                botWins++;
+            }
+            ui.showSessionScore(human.getName(), humanWins, bot.getName(), botWins);
+        } while (ui.readPlayAgain());
     }
 }
