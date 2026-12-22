@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.Random;
 
 public class RandomFleetPlacer implements IFleetPlacer {
-    private static final int MAX_PLACEMENT_ATTEMPTS = 500;
+    private static final int MAX_ATTEMPTS_PER_SHIP = 500;
 
     private final List<ShipType> fleetTypes;
     private final Random random;
@@ -22,25 +22,18 @@ public class RandomFleetPlacer implements IFleetPlacer {
     @Override
     public void placeFleet(Board board) {
         for (ShipType type : fleetTypes) {
-            Ship ship = new Ship(type);
             boolean placed = false;
-
-            for (int attempt = 0; attempt < MAX_PLACEMENT_ATTEMPTS; attempt++) {
+            for (int attempt = 0; attempt < MAX_ATTEMPTS_PER_SHIP && !placed; attempt++) {
                 boolean horizontal = random.nextBoolean();
-                int maxX = horizontal ? Board.SIZE - ship.getSize() : Board.SIZE - 1;
-                int maxY = horizontal ? Board.SIZE - 1 : Board.SIZE - ship.getSize();
-                int x = random.nextInt(maxX + 1);
-                int y = random.nextInt(maxY + 1);
+                int maxX = horizontal ? Board.SIZE - type.getSize() + 1 : Board.SIZE;
+                int maxY = horizontal ? Board.SIZE : Board.SIZE - type.getSize() + 1;
+                Coordinate start = new Coordinate(random.nextInt(maxX), random.nextInt(maxY));
 
-                try {
-                    board.placeShip(ship, new Coordinate(x, y), horizontal);
+                if (board.canPlace(type, start, horizontal)) {
+                    board.placeShip(new Ship(type), start, horizontal);
                     placed = true;
-                    break;
-                } catch (IllegalArgumentException ignored) {
-                    // Позиция занята или рядом другой корабль — пробуем другую
                 }
             }
-
             if (!placed) {
                 throw new IllegalStateException("Не удалось случайно разместить корабль " + type);
             }

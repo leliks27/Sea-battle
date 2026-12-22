@@ -24,4 +24,9 @@ public class HumanPlayer implements Player {
     public Optional<Coordinate> makeMove() {
         return moveSupplier.get();
     }
+
+    @Override
+    public boolean isInteractive() {
+        return true;
+    }
 }

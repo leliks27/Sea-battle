@@ -25,14 +25,6 @@ public class BotPlayer implements Player {
     private final Deque<Coordinate> targetQueue = new ArrayDeque<>();
     private final List<Coordinate> currentShipHits = new ArrayList<>();
 
-    public BotPlayer(String name) {
-        this(name, BotDifficulty.NORMAL, new Random());
-    }
-
-    public BotPlayer(String name, Random random) {
-        this(name, BotDifficulty.NORMAL, random);
-    }
-
     public BotPlayer(String name, BotDifficulty difficulty) {
         this(name, difficulty, new Random());
     }
@@ -130,15 +122,8 @@ public class BotPlayer implements Player {
 
     private void markHaloAsExcluded(List<Coordinate> shipCells) {
         for (Coordinate c : shipCells) {
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dy = -1; dy <= 1; dy++) {
-                    int nx = c.x() + dx;
-                    int ny = c.y() + dy;
-                    if (nx >= 0 && nx < Board.SIZE && ny >= 0 && ny < Board.SIZE) {
-                        excludedCells.add(new Coordinate(nx, ny));
-                    }
-                }
-            }
+            excludedCells.add(c);
+            excludedCells.addAll(c.neighbors());
         }
     }
 }

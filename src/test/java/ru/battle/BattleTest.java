@@ -3,12 +3,13 @@ package ru.battle;
 import org.junit.jupiter.api.Test;
 import ru.battle.cli.ConsoleUI;
 import ru.battle.cli.GameUI;
+import ru.battle.cli.IPlacementInput;
 import ru.battle.cli.ManualFleetPlacer;
 import ru.battle.model.Board;
 import ru.battle.model.CellState;
 import ru.battle.model.Coordinate;
-import ru.battle.model.FixedFleetPlacer;
 import ru.battle.model.IFleetPlacer;
+import ru.battle.model.InvalidPlacementException;
 import ru.battle.model.RandomFleetPlacer;
 import ru.battle.model.Ship;
 import ru.battle.model.ShipType;
@@ -23,6 +24,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
@@ -64,6 +66,32 @@ class BattleTest {
         assertEquals(CellState.MISS, board.getCellState(new Coordinate(3, 3), true));
         assertEquals(CellState.MISS, board.getCellState(new Coordinate(5, 5), true));
         assertEquals(ShotResult.ALREADY_SHOT, board.shoot(new Coordinate(4, 5)));
+    }
+
+    @Test
+    void testCoordinateNeighbors() {
+        Coordinate corner = new Coordinate(0, 0);
+        assertEquals(3, corner.neighbors().size());
+        assertFalse(corner.neighbors().contains(corner));
+
+        Coordinate edge = new Coordinate(0, 5);
+        assertEquals(5, edge.neighbors().size());
+
+        Coordinate center = new Coordinate(5, 5);
+        assertEquals(8, center.neighbors().size());
+        assertFalse(center.neighbors().contains(center));
+    }
+
+    @Test
+    void testBoardCanPlace() {
+        Board board = new Board();
+        assertTrue(board.canPlace(ShipType.BATTLESHIP, new Coordinate(0, 0), true));
+        assertFalse(board.canPlace(ShipType.BATTLESHIP, new Coordinate(7, 0), true));
+
+        board.placeShip(new Ship(ShipType.BATTLESHIP), new Coordinate(0, 0), true);
+        assertFalse(board.canPlace(ShipType.PATROL_BOAT, new Coordinate(0, 0), true));
+        assertFalse(board.canPlace(ShipType.PATROL_BOAT, new Coordinate(4, 1), true));
+        assertTrue(board.canPlace(ShipType.PATROL_BOAT, new Coordinate(5, 5), true));
     }
 
     @Test
@@ -117,7 +145,7 @@ class BattleTest {
 
     @Test
     void testBotNeverRepeatsShots() {
-        BotPlayer bot = new BotPlayer("Бот", new Random(42));
+        BotPlayer bot = new BotPlayer("Бот", BotDifficulty.NORMAL, new Random(42));
         Set<Coordinate> seen = new HashSet<>();
 
         int totalCells = Board.SIZE * Board.SIZE;
@@ -153,7 +181,7 @@ class BattleTest {
         Coordinate expectedHumanMove = new Coordinate(4, 7);
         List<Player> players = List.of(
                 new HumanPlayer("Человек", () -> Optional.of(expectedHumanMove)),
-                new BotPlayer("Бот", new Random(1))
+                new BotPlayer("Бот", BotDifficulty.NORMAL, new Random(1))
         );
 
         Optional<Coordinate> humanResult = players.get(0).makeMove();
@@ -161,6 +189,8 @@ class BattleTest {
 
         assertEquals(Optional.of(expectedHumanMove), humanResult);
         assertTrue(botResult.isPresent());
+        assertTrue(players.get(0).isInteractive());
+        assertFalse(players.get(1).isInteractive());
         assertNotEquals(players.get(0).getName(), players.get(1).getName());
     }
 
@@ -182,11 +212,11 @@ class BattleTest {
     @Test
     void testBoardCellStateAndShowBoardsHidesEnemyShips() {
         Board playerBoard = new Board();
-        playerBoard.placeShip(new Ship(ShipType.PATROL_BOAT), new Coordinate(0, 0), true);
+        playerBoard.placeShip(new Ship(ShipType.PATROL_BOAT), new Coordinate(0, 0), true); // A1 (строка 1)
 
         Board enemyBoard = new Board();
-        enemyBoard.placeShip(new Ship(ShipType.PATROL_BOAT), new Coordinate(5, 5), true);
-        enemyBoard.shoot(new Coordinate(1, 1));
+        enemyBoard.placeShip(new Ship(ShipType.PATROL_BOAT), new Coordinate(5, 5), true); // F6 (строка 6)
+        enemyBoard.shoot(new Coordinate(1, 1)); // B2 (строка 2)
 
         assertEquals(CellState.SHIP, playerBoard.getCellState(new Coordinate(0, 0), false));
         assertEquals(CellState.EMPTY, enemyBoard.getCellState(new Coordinate(5, 5), true));
@@ -199,32 +229,42 @@ class BattleTest {
         );
         ui.showBoards(playerBoard, enemyBoard);
 
-        String rendered = output.toString(StandardCharsets.UTF_8);
-        assertTrue(rendered.contains("ВАШЕ ПОЛЕ"));
-        assertTrue(rendered.contains("ПОЛЕ ПРОТИВНИКА"));
-        assertTrue(rendered.contains("S"));
-        assertTrue(rendered.contains("*"));
-        assertTrue(rendered.contains("Осталось (ваши)"));
+        String plain = output.toString(StandardCharsets.UTF_8).replaceAll("\\u001B\\[[;\\d]*m", "");
+        String[] lines = plain.split("\\R");
+
+        String row1 = findBoardRow(lines, 1);
+        String row2 = findBoardRow(lines, 2);
+        String row6 = findBoardRow(lines, 6);
+
+        String[] row1Halves = row1.split("\\s{5,}");
+        String[] row2Halves = row2.split("\\s{5,}");
+        String[] row6Halves = row6.split("\\s{5,}");
+
+        assertEquals(2, row1Halves.length);
+        assertTrue(row1Halves[0].contains("S"), "Свой корабль на A1 должен быть виден");
+        assertFalse(row1Halves[1].contains("S"), "На поле врага в строке 1 не должно быть S");
+
+        assertTrue(row2Halves[1].contains("*"), "Промах на B2 должен быть виден на поле врага");
+
+        assertFalse(row6Halves[1].contains("S"), "Корабль врага на F6 должен быть скрыт");
+        assertTrue(plain.contains("Осталось (ваши)"));
+    }
+
+    private String findBoardRow(String[] lines, int rowNumber) {
+        String prefix = String.format("%2d  ", rowNumber);
+        for (String line : lines) {
+            if (line.startsWith(prefix)) {
+                return line;
+            }
+        }
+        fail("Не найдена строка поля #" + rowNumber);
+        return "";
     }
 
     @Test
-    void testFleetPlacerStrategiesAndClassicFleet() {
-        Board fixedBoard = new Board();
-        IFleetPlacer fixed = new FixedFleetPlacer();
-        fixed.placeFleet(fixedBoard);
-        assertEquals(3, fixedBoard.getShips().size());
-
-        Board classicBoard = new Board();
-        IFleetPlacer random = new RandomFleetPlacer(ShipType.classicFleet(), new Random(123));
-        random.placeFleet(classicBoard);
-        assertEquals(10, classicBoard.getShips().size());
-        assertEquals(10, classicBoard.getRemainingShips());
-    }
-
-    @Test
-    void testManualFleetPlacerWithInvalidInputAndAutoFallback() {
-        // Сначала некорректный выход за границу (J1 H для эсминца), затем валидный A1 H, затем auto для катера
-        String input = "J1 H\nA1 H\nauto\n";
+    void testPlacementErrorsUseFormattedCoordinates() {
+        // J1 H -> выход за границы; A1 H -> ок; B2 -> касание возле A1; D5 -> ок
+        String input = "J1 H\nA1 H\nB2\nD5\n";
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ConsoleUI ui = new ConsoleUI(
                 new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)),
@@ -239,9 +279,65 @@ class BattleTest {
         );
         manual.placeFleet(board);
 
+        String text = output.toString(StandardCharsets.UTF_8);
+        assertTrue(text.contains("A1–J10"), "Ошибка выхода за границы должна указывать A1–J10");
+        assertTrue(text.contains("возле A1") || text.contains("возле B1"),
+                "Ошибка касания должна показывать буквенную координату, получено:\n" + text);
+        assertFalse(text.contains("(0, 0)"), "Внутренние координаты (0, 0) не должны попадать в вывод");
+        assertFalse(text.contains("(10, 0)"), "Внутренние координаты (10, 0) не должны попадать в вывод");
+    }
+
+    @Test
+    void testManualFleetPlacerWithStubInput() {
+        Deque<Optional<IPlacementInput.PlacementChoice>> choices = new ArrayDeque<>(List.of(
+                Optional.of(new IPlacementInput.PlacementChoice(new Coordinate(9, 0), true)), // OUT_OF_BOUNDS
+                Optional.of(new IPlacementInput.PlacementChoice(new Coordinate(0, 0), true)), // OK
+                Optional.empty() // auto для остатка
+        ));
+        List<InvalidPlacementException.Reason> errors = new ArrayList<>();
+
+        IPlacementInput stubInput = new IPlacementInput() {
+            @Override
+            public void showPlacementBoard(Board board) {
+            }
+
+            @Override
+            public Optional<PlacementChoice> readShipPlacement(ShipType type) {
+                return choices.pollFirst();
+            }
+
+            @Override
+            public void showPlacementError(InvalidPlacementException error) {
+                errors.add(error.getReason());
+            }
+        };
+
+        Board board = new Board();
+        IFleetPlacer manual = new ManualFleetPlacer(
+                List.of(ShipType.DESTROYER, ShipType.PATROL_BOAT),
+                stubInput,
+                new Random(7)
+        );
+        manual.placeFleet(board);
+
+        assertEquals(List.of(InvalidPlacementException.Reason.OUT_OF_BOUNDS), errors);
         assertEquals(2, board.getShips().size());
         assertEquals(CellState.SHIP, board.getCellState(new Coordinate(0, 0), false));
         assertEquals(CellState.SHIP, board.getCellState(new Coordinate(1, 0), false));
+    }
+
+    @Test
+    void testFleetPlacerStrategiesAndClassicFleet() {
+        Board fixedBoard = new Board();
+        IFleetPlacer fixed = new FixedFleetPlacer();
+        fixed.placeFleet(fixedBoard);
+        assertEquals(3, fixedBoard.getShips().size());
+
+        Board classicBoard = new Board();
+        IFleetPlacer random = new RandomFleetPlacer(ShipType.classicFleet(), new Random(123));
+        random.placeFleet(classicBoard);
+        assertEquals(10, classicBoard.getShips().size());
+        assertEquals(10, classicBoard.getRemainingShips());
     }
 
     @Test
@@ -267,7 +363,7 @@ class BattleTest {
         Board board = new Board();
         board.placeShip(new Ship(ShipType.BATTLESHIP), new Coordinate(4, 4), true);
 
-        BotPlayer bot = new BotPlayer("Бот", new Random(7));
+        BotPlayer bot = new BotPlayer("Бот", BotDifficulty.NORMAL, new Random(7));
         Coordinate firstHit = new Coordinate(5, 4);
         assertEquals(ShotResult.HIT, board.shoot(firstHit));
         bot.onShotResult(firstHit, ShotResult.HIT);
@@ -298,7 +394,6 @@ class BattleTest {
         Board secondBoard = new Board();
         secondBoard.placeShip(new Ship(ShipType.DESTROYER), new Coordinate(5, 5), true);
 
-        // Игрок 1: промах (9,9) -> ход переходит Игроку 2 -> промах (9,9) -> Игрок 1: HIT (5,5) -> доп. ход -> KILLED (6,5)
         Deque<Coordinate> firstMoves = new ArrayDeque<>(List.of(
                 new Coordinate(9, 9),
                 new Coordinate(5, 5),
@@ -323,6 +418,27 @@ class BattleTest {
     }
 
     @Test
+    void testGameShowsBoardsForInteractiveSecondPlayer() {
+        Board botBoard = new Board();
+        botBoard.placeShip(new Ship(ShipType.PATROL_BOAT), new Coordinate(5, 5), true);
+
+        Board humanBoard = new Board();
+        humanBoard.placeShip(new Ship(ShipType.PATROL_BOAT), new Coordinate(0, 0), true);
+
+        Player bot = new BotPlayer("Бот", BotDifficulty.NORMAL, new Random(1));
+        Deque<Coordinate> humanMoves = new ArrayDeque<>(List.of(new Coordinate(5, 5)));
+        Player human = new HumanPlayer("Игрок", () -> Optional.ofNullable(humanMoves.pollFirst()));
+        StubUI ui = new StubUI();
+
+        Game game = new Game(bot, human, botBoard, humanBoard, ui);
+        Optional<Player> winner = game.start();
+
+        assertEquals(Optional.of(human), winner);
+        assertSame(humanBoard, ui.lastPlayerBoardShown, "Левое поле должно принадлежать интерактивному игроку");
+        assertSame(botBoard, ui.lastEnemyBoardShown);
+    }
+
+    @Test
     void testGameLoopAbortReturnsEmpty() {
         Board firstBoard = new Board();
         firstBoard.placeShip(new Ship(ShipType.PATROL_BOAT), new Coordinate(0, 0), true);
@@ -331,7 +447,7 @@ class BattleTest {
         secondBoard.placeShip(new Ship(ShipType.PATROL_BOAT), new Coordinate(5, 5), true);
 
         Player first = new HumanPlayer("Первый", Optional::empty);
-        Player second = new BotPlayer("Бот", new Random(1));
+        Player second = new BotPlayer("Бот", BotDifficulty.NORMAL, new Random(1));
         StubUI ui = new StubUI();
 
         Game game = new Game(first, second, firstBoard, secondBoard, ui);
@@ -347,6 +463,8 @@ class BattleTest {
         int extraTurns = 0;
         boolean aborted = false;
         ShipType lastSunkType;
+        Board lastPlayerBoardShown;
+        Board lastEnemyBoardShown;
 
         @Override
         public void showWelcome(String firstPlayerName, String secondPlayerName) {
@@ -354,6 +472,8 @@ class BattleTest {
 
         @Override
         public void showBoards(Board playerBoard, Board enemyBoard) {
+            this.lastPlayerBoardShown = playerBoard;
+            this.lastEnemyBoardShown = enemyBoard;
         }
 
         @Override

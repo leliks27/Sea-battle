@@ -39,7 +39,7 @@ public final class Ship {
         return Collections.unmodifiableList(coordinates);
     }
 
-    public boolean registerHit(Coordinate coord) {
+    boolean registerHit(Coordinate coord) {
         if (!coordinates.contains(coord)) {
             return false;
         }

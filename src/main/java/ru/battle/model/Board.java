@@ -22,6 +22,14 @@ public class Board {
     private final Set<Coordinate> shots = new HashSet<>();
     private int remainingShips = 0;
 
+    public boolean canPlace(ShipType type, Coordinate start, boolean horizontal) {
+        if (type == null || start == null) {
+            return false;
+        }
+        List<Coordinate> coords = tryBuildCoordinates(type.getSize(), start, horizontal);
+        return coords != null && findConflict(coords).isEmpty();
+    }
+
     public void placeShip(Ship ship, List<Coordinate> coords) {
         if (ship == null || coords == null) {
             throw new IllegalArgumentException("Корабль и список координат не могут быть null");
@@ -30,7 +38,9 @@ public class Board {
             throw new IllegalArgumentException("Этот корабль уже размещён на поле");
         }
         if (coords.size() != ship.getSize()) {
-            throw new IllegalArgumentException(
+            throw new InvalidPlacementException(
+                    InvalidPlacementException.Reason.INVALID_SHAPE,
+                    null,
                     "Ожидалось координат: " + ship.getSize() + ", получено: " + coords.size()
             );
         }
@@ -38,7 +48,11 @@ public class Board {
         Set<Coordinate> uniqueCoords = new HashSet<>();
         for (Coordinate c : coords) {
             if (c == null || !uniqueCoords.add(c)) {
-                throw new IllegalArgumentException("Координаты корабля содержат null или дубликаты");
+                throw new InvalidPlacementException(
+                        InvalidPlacementException.Reason.INVALID_SHAPE,
+                        null,
+                        "Координаты корабля содержат null или дубликаты"
+                );
             }
         }
 
@@ -59,13 +73,28 @@ public class Board {
         if (ship == null || start == null) {
             throw new IllegalArgumentException("Корабль и стартовая координата не могут быть null");
         }
-        List<Coordinate> coords = new ArrayList<>();
-        for (int i = 0; i < ship.getSize(); i++) {
-            int x = horizontal ? start.x() + i : start.x();
-            int y = horizontal ? start.y() : start.y() + i;
-            coords.add(new Coordinate(x, y));
+        List<Coordinate> coords = tryBuildCoordinates(ship.getSize(), start, horizontal);
+        if (coords == null) {
+            throw new InvalidPlacementException(
+                    InvalidPlacementException.Reason.OUT_OF_BOUNDS,
+                    start,
+                    "Корабль выходит за границы поля от " + start
+            );
         }
         placeShip(ship, coords);
+    }
+
+    private List<Coordinate> tryBuildCoordinates(int size, Coordinate start, boolean horizontal) {
+        List<Coordinate> coords = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            int x = horizontal ? start.x() + i : start.x();
+            int y = horizontal ? start.y() : start.y() + i;
+            if (x < 0 || x >= SIZE || y < 0 || y >= SIZE) {
+                return null;
+            }
+            coords.add(new Coordinate(x, y));
+        }
+        return coords;
     }
 
     public CellState getCellState(Coordinate coord, boolean hideShips) {
@@ -96,27 +125,37 @@ public class Board {
         boolean verticalLine = (minX == maxX) && (maxY - minY == coords.size() - 1);
 
         if (!horizontalLine && !verticalLine) {
-            throw new IllegalArgumentException("Клетки корабля должны образовывать непрерывную прямую линию");
+            throw new InvalidPlacementException(
+                    InvalidPlacementException.Reason.INVALID_SHAPE,
+                    null,
+                    "Клетки корабля должны образовывать непрерывную прямую линию"
+            );
         }
     }
 
     private void validateNoOverlapOrAdjacency(List<Coordinate> coords) {
+        Optional<Coordinate> conflict = findConflict(coords);
+        if (conflict.isPresent()) {
+            throw new InvalidPlacementException(
+                    InvalidPlacementException.Reason.OVERLAP_OR_ADJACENT,
+                    conflict.get(),
+                    "Корабль пересекается или соприкасается с другим кораблём возле " + conflict.get()
+            );
+        }
+    }
+
+    private Optional<Coordinate> findConflict(List<Coordinate> coords) {
         for (Coordinate c : coords) {
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dy = -1; dy <= 1; dy++) {
-                    int nx = c.x() + dx;
-                    int ny = c.y() + dy;
-                    if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE) {
-                        Coordinate neighbor = new Coordinate(nx, ny);
-                        if (occupiedCells.containsKey(neighbor)) {
-                            throw new IllegalArgumentException(
-                                    "Корабль пересекается или соприкасается с другим кораблём возле " + neighbor
-                            );
-                        }
-                    }
+            if (occupiedCells.containsKey(c)) {
+                return Optional.of(c);
+            }
+            for (Coordinate neighbor : c.neighbors()) {
+                if (occupiedCells.containsKey(neighbor)) {
+                    return Optional.of(neighbor);
                 }
             }
         }
+        return Optional.empty();
     }
 
     public ShotResult shoot(Coordinate target) {
@@ -143,16 +182,9 @@ public class Board {
 
     private void markHaloAsMissed(Ship ship) {
         for (Coordinate c : ship.getCoordinates()) {
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dy = -1; dy <= 1; dy++) {
-                    int nx = c.x() + dx;
-                    int ny = c.y() + dy;
-                    if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE) {
-                        Coordinate neighbor = new Coordinate(nx, ny);
-                        if (!occupiedCells.containsKey(neighbor)) {
-                            shots.add(neighbor);
-                        }
-                    }
+            for (Coordinate neighbor : c.neighbors()) {
+                if (!occupiedCells.containsKey(neighbor)) {
+                    shots.add(neighbor);
                 }
             }
         }

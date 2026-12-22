@@ -1,6 +1,12 @@
-package ru.battle.model;
+package ru.battle;
 
-public class FixedFleetPlacer implements IFleetPlacer {
+import ru.battle.model.Board;
+import ru.battle.model.Coordinate;
+import ru.battle.model.IFleetPlacer;
+import ru.battle.model.Ship;
+import ru.battle.model.ShipType;
+
+class FixedFleetPlacer implements IFleetPlacer {
     @Override
     public void placeFleet(Board board) {
         board.placeShip(new Ship(ShipType.BATTLESHIP), new Coordinate(0, 0), true);

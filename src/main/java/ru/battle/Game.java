@@ -36,8 +36,8 @@ public class Game {
         int turnNumber = 1;
 
         while (!first.board().isAllSunk() && !second.board().isAllSunk()) {
-            if (current == first) {
-                ui.showBoards(first.board(), second.board());
+            if (current.player().isInteractive()) {
+                ui.showBoards(current.board(), opponent.board());
             }
 
             ui.showTurn(turnNumber, current.player().getName());
@@ -69,7 +69,12 @@ public class Game {
             turnNumber++;
         }
 
-        ui.showBoards(first.board(), second.board());
+        Participant viewer = first.player().isInteractive()
+                ? first
+                : (second.player().isInteractive() ? second : first);
+        Participant other = (viewer == first) ? second : first;
+        ui.showBoards(viewer.board(), other.board());
+
         Player winner = second.board().isAllSunk() ? first.player() : second.player();
         ui.showWinner(winner.getName());
         log.info("=== Партия завершена. Победитель: '{}' ===", winner.getName());

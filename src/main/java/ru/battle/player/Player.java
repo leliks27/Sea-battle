@@ -12,4 +12,8 @@ public interface Player {
 
     default void onShotResult(Coordinate target, ShotResult result) {
     }
+
+    default boolean isInteractive() {
+        return false;
+    }
 }

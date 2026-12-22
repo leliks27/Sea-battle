@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import ru.battle.model.Board;
 import ru.battle.model.CellState;
 import ru.battle.model.Coordinate;
+import ru.battle.model.InvalidPlacementException;
 import ru.battle.model.ShipType;
 import ru.battle.model.ShotResult;
 import ru.battle.player.BotDifficulty;
@@ -15,7 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Scanner;
 
-public class ConsoleUI implements GameUI {
+public class ConsoleUI implements GameUI, IPlacementInput {
     private static final Logger log = LoggerFactory.getLogger(ConsoleUI.class);
 
     private static final String RESET = "\u001B[0m";
@@ -23,9 +24,6 @@ public class ConsoleUI implements GameUI {
     private static final String GREEN = "\u001B[32m";
     private static final String RED = "\u001B[31m";
     private static final String GRAY = "\u001B[90m";
-
-    public record PlacementChoice(Coordinate start, boolean horizontal) {
-    }
 
     private final Scanner scanner;
     private final PrintStream out;
@@ -66,17 +64,7 @@ public class ConsoleUI implements GameUI {
         out.println(header + "      " + header);
 
         for (int y = 0; y < Board.SIZE; y++) {
-            StringBuilder row = new StringBuilder();
-            row.append(String.format("%2d  ", y + 1));
-            for (int x = 0; x < Board.SIZE; x++) {
-                row.append(coloredSymbol(playerBoard.getCellState(new Coordinate(x, y), false))).append(' ');
-            }
-            row.append("      ");
-            row.append(String.format("%2d  ", y + 1));
-            for (int x = 0; x < Board.SIZE; x++) {
-                row.append(coloredSymbol(enemyBoard.getCellState(new Coordinate(x, y), true))).append(' ');
-            }
-            out.println(row);
+            out.println(formatBoardRow(playerBoard, y, false) + "      " + formatBoardRow(enemyBoard, y, true));
         }
         out.println("Обозначения: " + GREEN + "S" + RESET + " — корабль, "
                 + RED + "X" + RESET + " — попадание, "
@@ -86,17 +74,22 @@ public class ConsoleUI implements GameUI {
         out.println("Осталось (враг): " + formatRemainingShips(enemyBoard));
     }
 
+    @Override
     public void showPlacementBoard(Board board) {
         out.println("\n       РАССТАНОВКА ФЛОТА");
         out.println(buildColumnHeader());
         for (int y = 0; y < Board.SIZE; y++) {
-            StringBuilder row = new StringBuilder();
-            row.append(String.format("%2d  ", y + 1));
-            for (int x = 0; x < Board.SIZE; x++) {
-                row.append(coloredSymbol(board.getCellState(new Coordinate(x, y), false))).append(' ');
-            }
-            out.println(row);
+            out.println(formatBoardRow(board, y, false));
         }
+    }
+
+    private String formatBoardRow(Board board, int y, boolean hideShips) {
+        StringBuilder row = new StringBuilder();
+        row.append(String.format("%2d  ", y + 1));
+        for (int x = 0; x < Board.SIZE; x++) {
+            row.append(coloredSymbol(board.getCellState(new Coordinate(x, y), hideShips))).append(' ');
+        }
+        return row.toString();
     }
 
     private String buildColumnHeader() {
@@ -153,7 +146,7 @@ public class ConsoleUI implements GameUI {
 
     public BotDifficulty readBotDifficulty() {
         out.println("\nВыберите сложность бота:");
-        out.println("  1 — Обычный");
+        out.println("  1 — Обычный (случайный поиск)");
         out.println("  2 — Сложный (поиск в шахматном порядке)");
         while (true) {
             out.print("Ваш выбор (1 или 2, Enter — обычный): ");
@@ -191,11 +184,12 @@ public class ConsoleUI implements GameUI {
         }
     }
 
+    @Override
     public Optional<PlacementChoice> readShipPlacement(ShipType type) {
         String prompt = type.getSize() == 1
                 ? "Поставьте " + shipTypeName(type) + " [1] (например A1, или auto для случайной расстановки): "
                 : "Поставьте " + shipTypeName(type) + " [" + type.getSize()
-                + "] (H — горизонтально, V — вертикально; например A1 H, или auto): ";
+                + "] (H/Г — горизонтально, V/В — вертикально; например A1 H, или auto): ";
 
         while (true) {
             out.print(prompt);
@@ -215,7 +209,7 @@ public class ConsoleUI implements GameUI {
 
                 String[] tokens = line.split("\\s+");
                 if (tokens.length < 2) {
-                    out.println("Ошибка: укажите координату и направление H (горизонтально) или V (вертикально), например: B3 H.");
+                    out.println("Ошибка: укажите координату и направление H/Г (горизонтально) или V/В (вертикально), например: B3 H.");
                     continue;
                 }
 
@@ -226,7 +220,7 @@ public class ConsoleUI implements GameUI {
                 } else if (dirToken.equals("V") || dirToken.equals("В")) {
                     horizontal = false;
                 } else {
-                    out.println("Ошибка: направление должно быть H (горизонтально) или V (вертикально).");
+                    out.println("Ошибка: направление должно быть H/Г (горизонтально) или V/В (вертикально).");
                     continue;
                 }
 
@@ -239,8 +233,16 @@ public class ConsoleUI implements GameUI {
         }
     }
 
-    public void showPlacementError(String message) {
-        out.println("Нельзя поставить корабль сюда: " + message);
+    @Override
+    public void showPlacementError(InvalidPlacementException error) {
+        String reason = switch (error.getReason()) {
+            case OUT_OF_BOUNDS -> "корабль выходит за границы поля (A1–J10).";
+            case OVERLAP_OR_ADJACENT -> error.getConflictCoordinate()
+                    .map(c -> "корабль пересекается или соприкасается с другим кораблём возле " + formatCoordinate(c) + ".")
+                    .orElse("корабль пересекается или соприкасается с другим кораблём.");
+            case INVALID_SHAPE -> "клетки корабля должны образовывать непрерывную прямую линию.";
+        };
+        out.println("Нельзя поставить корабль сюда: " + reason);
     }
 
     public boolean readPlayAgain() {
