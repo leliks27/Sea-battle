@@ -80,6 +80,10 @@ class BattleTest {
         Coordinate center = new Coordinate(5, 5);
         assertEquals(8, center.neighbors().size());
         assertFalse(center.neighbors().contains(center));
+
+        assertEquals(2, corner.orthogonalNeighbors().size());
+        assertEquals(3, edge.orthogonalNeighbors().size());
+        assertEquals(4, center.orthogonalNeighbors().size());
     }
 
     @Test

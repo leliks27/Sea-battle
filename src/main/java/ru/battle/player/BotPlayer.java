@@ -2,7 +2,6 @@ package ru.battle.player;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import ru.battle.model.Board;
 import ru.battle.model.Coordinate;
 import ru.battle.model.ShotResult;
 
@@ -84,11 +83,9 @@ public class BotPlayer implements Player {
     private void rebuildTargetQueue() {
         targetQueue.clear();
         if (currentShipHits.size() == 1) {
-            Coordinate first = currentShipHits.get(0);
-            enqueueIfAvailable(first.x() - 1, first.y());
-            enqueueIfAvailable(first.x() + 1, first.y());
-            enqueueIfAvailable(first.x(), first.y() - 1);
-            enqueueIfAvailable(first.x(), first.y() + 1);
+            for (Coordinate neighbor : currentShipHits.get(0).orthogonalNeighbors()) {
+                enqueueIfAvailable(neighbor);
+            }
             return;
         }
 
@@ -102,19 +99,15 @@ public class BotPlayer implements Player {
         }
 
         if (minY == maxY) {
-            enqueueIfAvailable(minX - 1, minY);
-            enqueueIfAvailable(maxX + 1, minY);
+            new Coordinate(minX, minY).shifted(-1, 0).ifPresent(this::enqueueIfAvailable);
+            new Coordinate(maxX, minY).shifted(1, 0).ifPresent(this::enqueueIfAvailable);
         } else if (minX == maxX) {
-            enqueueIfAvailable(minX, minY - 1);
-            enqueueIfAvailable(minX, maxY + 1);
+            new Coordinate(minX, minY).shifted(0, -1).ifPresent(this::enqueueIfAvailable);
+            new Coordinate(minX, maxY).shifted(0, 1).ifPresent(this::enqueueIfAvailable);
         }
     }
 
-    private void enqueueIfAvailable(int x, int y) {
-        if (x < 0 || x >= Board.SIZE || y < 0 || y >= Board.SIZE) {
-            return;
-        }
-        Coordinate candidate = new Coordinate(x, y);
+    private void enqueueIfAvailable(Coordinate candidate) {
         if (!excludedCells.contains(candidate) && !targetQueue.contains(candidate)) {
             targetQueue.addLast(candidate);
         }

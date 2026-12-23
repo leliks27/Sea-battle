@@ -69,15 +69,27 @@ public class Game {
             turnNumber++;
         }
 
-        Participant viewer = first.player().isInteractive()
-                ? first
-                : (second.player().isInteractive() ? second : first);
-        Participant other = (viewer == first) ? second : first;
-        ui.showBoards(viewer.board(), other.board());
+        showFinalBoards();
 
         Player winner = second.board().isAllSunk() ? first.player() : second.player();
         ui.showWinner(winner.getName());
         log.info("=== Партия завершена. Победитель: '{}' ===", winner.getName());
         return Optional.of(winner);
+    }
+
+    private void showFinalBoards() {
+        Participant viewer = selectFinalViewer();
+        Participant other = (viewer == first) ? second : first;
+        ui.showBoards(viewer.board(), other.board());
+    }
+
+    private Participant selectFinalViewer() {
+        if (first.player().isInteractive()) {
+            return first;
+        }
+        if (second.player().isInteractive()) {
+            return second;
+        }
+        return first;
     }
 }

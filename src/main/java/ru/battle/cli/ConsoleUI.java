@@ -15,6 +15,7 @@ import java.io.PrintStream;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Scanner;
+import java.util.function.Function;
 
 public class ConsoleUI implements GameUI, IPlacementInput {
     private static final Logger log = LoggerFactory.getLogger(ConsoleUI.class);
@@ -148,40 +149,32 @@ public class ConsoleUI implements GameUI, IPlacementInput {
         out.println("\nВыберите сложность бота:");
         out.println("  1 — Обычный (случайный поиск)");
         out.println("  2 — Сложный (поиск в шахматном порядке)");
-        while (true) {
-            out.print("Ваш выбор (1 или 2, Enter — обычный): ");
-            if (!scanner.hasNextLine()) {
-                return BotDifficulty.NORMAL;
-            }
-            String line = scanner.nextLine().trim();
-            if (line.isEmpty() || line.equals("1")) {
-                return BotDifficulty.NORMAL;
-            }
-            if (line.equals("2")) {
-                return BotDifficulty.HARD;
-            }
-            out.println("Ошибка: введите 1 или 2.");
-        }
+        return readChoice(
+                "Ваш выбор (1 или 2, Enter — обычный): ",
+                "Ошибка: введите 1 или 2.",
+                BotDifficulty.NORMAL,
+                line -> switch (line) {
+                    case "", "1" -> Optional.of(BotDifficulty.NORMAL);
+                    case "2" -> Optional.of(BotDifficulty.HARD);
+                    default -> Optional.empty();
+                }
+        );
     }
 
     public boolean readUseManualPlacement() {
         out.println("\nКак расставить ваш флот?");
         out.println("  1 — Случайно (быстро)");
         out.println("  2 — Вручную");
-        while (true) {
-            out.print("Ваш выбор (1 или 2, Enter — случайно): ");
-            if (!scanner.hasNextLine()) {
-                return false;
-            }
-            String line = scanner.nextLine().trim();
-            if (line.isEmpty() || line.equals("1")) {
-                return false;
-            }
-            if (line.equals("2")) {
-                return true;
-            }
-            out.println("Ошибка: введите 1 или 2.");
-        }
+        return readChoice(
+                "Ваш выбор (1 или 2, Enter — случайно): ",
+                "Ошибка: введите 1 или 2.",
+                false,
+                line -> switch (line) {
+                    case "", "1" -> Optional.of(false);
+                    case "2" -> Optional.of(true);
+                    default -> Optional.empty();
+                }
+        );
     }
 
     @Override
@@ -246,19 +239,29 @@ public class ConsoleUI implements GameUI, IPlacementInput {
     }
 
     public boolean readPlayAgain() {
+        return readChoice(
+                "\nСыграть ещё раз? (y/n): ",
+                "Введите y (да) или n (нет).",
+                false,
+                line -> switch (line.toLowerCase()) {
+                    case "y", "yes", "д", "да" -> Optional.of(true);
+                    case "n", "no", "н", "нет", "" -> Optional.of(false);
+                    default -> Optional.empty();
+                }
+        );
+    }
+
+    private <T> T readChoice(String prompt, String errorMessage, T defaultOnEof, Function<String, Optional<T>> parser) {
         while (true) {
-            out.print("\nСыграть ещё раз? (y/n): ");
+            out.print(prompt);
             if (!scanner.hasNextLine()) {
-                return false;
+                return defaultOnEof;
             }
-            String line = scanner.nextLine().trim().toLowerCase();
-            if (line.equals("y") || line.equals("yes") || line.equals("д") || line.equals("да")) {
-                return true;
+            Optional<T> parsed = parser.apply(scanner.nextLine().trim());
+            if (parsed.isPresent()) {
+                return parsed.get();
             }
-            if (line.equals("n") || line.equals("no") || line.equals("н") || line.equals("нет") || line.isEmpty()) {
-                return false;
-            }
-            out.println("Введите y (да) или n (нет).");
+            out.println(errorMessage);
         }
     }
 
