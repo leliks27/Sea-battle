@@ -24,7 +24,7 @@
 - `ru.battle.model` — доменная модель без привязки к консоли:
   - `Board` — хранение кораблей, проверка `canPlace(...)`, валидация расстановки, выстрелы, автоматический ореол, счётчики оставшихся кораблей.
   - `Ship` (`final class` с package-private `assignCoordinates` и `registerHit`) и `ShipType` (`enum` с размерами и `classicFleet()`).
-  - `Coordinate` (`record` с проверкой границ `0..9` и методом `neighbors()`), `ShotResult` (`enum` с правилами `passesTurn()` / `grantsExtraTurn()`), `CellState`, `InvalidPlacementException`.
+  - `Coordinate` (`record` с проверкой границ `0..9` и методами `neighbors()`, `orthogonalNeighbors()`, `shifted()`), `ShotResult` (`enum` с правилами `passesTurn()` / `grantsExtraTurn()`), `CellState`, `InvalidPlacementException`.
   - Стратегия расстановки флота: `IFleetPlacer`, `RandomFleetPlacer`.
 - `ru.battle.player` — игроки: `Player` (с `default void onShotResult(...)` и `default boolean isInteractive()`), `HumanPlayer`, `BotPlayer`, `BotDifficulty`.
 - `ru.battle.cli` — интерфейс и ввод-вывод: `GameUI`, `IPlacementInput`, `ConsoleUI` (единый `Scanner`, парсинг `A1–J10`, ANSI-цвета, справка и меню), `ManualFleetPlacer`.

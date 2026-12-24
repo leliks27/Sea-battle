@@ -214,6 +214,38 @@ class BattleTest {
     }
 
     @Test
+    void testConsoleUiChoiceMenus() {
+        String input = String.join("\n",
+                "9", "",           // readBotDifficulty: неверный ввод -> повтор -> Enter (NORMAL)
+                "2",               // readBotDifficulty: 2 (HARD)
+                "abc", "2",        // readUseManualPlacement: неверный ввод -> повтор -> 2 (true)
+                "",                // readUseManualPlacement: Enter (false)
+                "maybe", "д",      // readPlayAgain: неверный ввод -> повтор -> "д" (true)
+                "нет",             // readPlayAgain: "нет" (false)
+                ""                 // readPlayAgain: Enter (false)
+        ) + "\n";
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ConsoleUI ui = new ConsoleUI(
+                new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)),
+                new PrintStream(output, true, StandardCharsets.UTF_8)
+        );
+
+        assertEquals(BotDifficulty.NORMAL, ui.readBotDifficulty());
+        assertEquals(BotDifficulty.HARD, ui.readBotDifficulty());
+        assertTrue(ui.readUseManualPlacement());
+        assertFalse(ui.readUseManualPlacement());
+        assertTrue(ui.readPlayAgain());
+        assertFalse(ui.readPlayAgain());
+        assertFalse(ui.readPlayAgain());
+        assertFalse(ui.readPlayAgain()); // EOF -> значение по умолчанию (false)
+
+        String text = output.toString(StandardCharsets.UTF_8);
+        assertTrue(text.contains("Ошибка: введите 1 или 2."));
+        assertTrue(text.contains("Введите y (да) или n (нет)."));
+    }
+
+    @Test
     void testBoardCellStateAndShowBoardsHidesEnemyShips() {
         Board playerBoard = new Board();
         playerBoard.placeShip(new Ship(ShipType.PATROL_BOAT), new Coordinate(0, 0), true); // A1 (строка 1)
